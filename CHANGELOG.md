@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] — 2026-12-01
+
+First published release since 1.1.0: it also carries the unreleased 2.0.0
+changes below, which include breaking changes.
+
 ### Security
-- **Path-segment validation for every argument carried in a URL path.**
+- **Path-segment validation for every argument carried in a URL path**
+  ([GHSA-25w9-fr4g-84fh](https://github.com/Avicennasis/redmine-mcp-workflows/security/advisories/GHSA-25w9-fr4g-84fh)).
   `project_id` / `project` (on the tools that used it verbatim), `user_id` and
   wiki titles were spliced raw into Redmine paths, and httpx resolves `..` and
   splits on `?`/`#` before the API key goes out — so
