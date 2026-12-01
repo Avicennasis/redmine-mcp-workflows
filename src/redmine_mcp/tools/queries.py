@@ -14,6 +14,7 @@ from typing import Any
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
 from ..errors import RedmineAPIError
+from ..paths import project_path
 
 
 async def list_queries(
@@ -30,7 +31,7 @@ async def list_queries(
     """
     path = "/queries.json"
     if project_id is not None:
-        path = f"/projects/{project_id}/queries.json"
+        path = project_path(project_id, "queries")
 
     try:
         resp = await client.get(path)

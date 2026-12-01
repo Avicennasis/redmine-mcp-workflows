@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Path-segment validation for every argument carried in a URL path.**
+  `project_id` / `project` (on the tools that used it verbatim), `user_id` and
+  wiki titles were spliced raw into Redmine paths, and httpx resolves `..` and
+  splits on `?`/`#` before the API key goes out — so
+  `redmine_delete_project(project_id="../users/7")` sent `DELETE /users/7.json`
+  and `redmine_delete_wiki_page(project="../groups/3.json#", …)` sent
+  `DELETE /groups/3.json`. New `paths.py` validates project references (numeric
+  id or identifier slug) and user references (id or `current`), builds paths
+  from percent-encoded segments that refuse `.`/`..`/empty, and
+  `RedmineClient._request` refuses any unsafe final path before sending. A
+  refused value returns `error: unsafe_path_argument` and sends nothing.
+- `project_path_segment()` no longer falls back to a percent-encoded copy of an
+  unresolvable reference (`quote("..")` is `".."`); a reference that does not
+  resolve and is not id/slug-shaped is refused. `describe_project` skips the
+  doomed slug GET for values that cannot be slugs (e.g. display names) and goes
+  straight to the name lookup.
+- `redmine_request` (passthrough) moves a `?query` written into `path` into
+  query params; dot segments, fragments and encoded separators in `path` are
+  refused. `redmine_delete_issue_category` sends `reassign_to_id` as a query
+  param instead of in the path.
+
 ## [2.0.0] — 2026-10-06
 
 **Why a major version.** 1.1.0 shipped breaking changes under a minor number:

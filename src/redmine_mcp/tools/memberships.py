@@ -14,6 +14,7 @@ from typing import Any
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
 from ..errors import RedmineAPIError
+from ..paths import project_path
 
 
 async def list_memberships(
@@ -29,7 +30,7 @@ async def list_memberships(
 
     try:
         resp = await client.get(
-            f"/projects/{project_id}/memberships.json",
+            project_path(project_id, "memberships"),
             params=params,
         )
     except RedmineAPIError as e:
@@ -80,7 +81,7 @@ async def add_membership(
 
     try:
         resp = await client.post(
-            f"/projects/{project_id}/memberships.json",
+            project_path(project_id, "memberships"),
             json={"membership": body},
         )
     except RedmineAPIError as e:

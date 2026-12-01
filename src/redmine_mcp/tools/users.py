@@ -15,6 +15,7 @@ from typing import Any
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
 from ..errors import RedmineAPIError
+from ..paths import build, user_ref
 
 
 async def get_user(
@@ -30,7 +31,10 @@ async def get_user(
         user_id: numeric id, or the string ``"current"``.
         include: comma-separated includes (``memberships``, ``groups``).
     """
-    path = f"/users/{user_id}.json"
+    try:
+        path = build("/users", user_ref(user_id))
+    except RedmineAPIError as e:
+        return e.as_structured()
     params: dict[str, Any] = {}
     if include:
         params["include"] = include

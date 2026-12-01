@@ -18,6 +18,7 @@ from typing import Any
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
 from ..errors import RedmineAPIError
+from ..paths import project_path
 
 
 async def create_project(
@@ -112,12 +113,12 @@ async def update_project(
         }
 
     try:
-        await client.put(f"/projects/{project_id}.json", json={"project": body})
+        await client.put(project_path(project_id), json={"project": body})
     except RedmineAPIError as e:
         return e.as_structured()
 
     try:
-        resp = await client.get(f"/projects/{project_id}.json")
+        resp = await client.get(project_path(project_id))
     except RedmineAPIError:
         return {"updated": True, "project_id": project_id, "source": "api"}
 
@@ -133,7 +134,7 @@ async def delete_project(
 ) -> dict[str, Any]:
     """Delete a project. Permanent — no soft-delete in Redmine."""
     try:
-        await client.delete(f"/projects/{project_id}.json")
+        await client.delete(project_path(project_id))
     except RedmineAPIError as e:
         if e.status_code == 404:
             return {
@@ -153,7 +154,7 @@ async def archive_project(
 ) -> dict[str, Any]:
     """Archive a project (Redmine 5.0+)."""
     try:
-        await client.put(f"/projects/{project_id}/archive.json", json={})
+        await client.put(project_path(project_id, "archive"), json={})
     except RedmineAPIError as e:
         return e.as_structured()
     return {"project_id": project_id, "archived": True, "source": "api"}
@@ -167,7 +168,7 @@ async def unarchive_project(
 ) -> dict[str, Any]:
     """Unarchive a project (Redmine 5.0+)."""
     try:
-        await client.put(f"/projects/{project_id}/unarchive.json", json={})
+        await client.put(project_path(project_id, "unarchive"), json={})
     except RedmineAPIError as e:
         return e.as_structured()
     return {"project_id": project_id, "unarchived": True, "source": "api"}
