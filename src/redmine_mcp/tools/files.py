@@ -15,6 +15,7 @@ from typing import Any
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
 from ..errors import RedmineAPIError
+from ..paths import project_path
 
 
 async def list_project_files(
@@ -25,7 +26,7 @@ async def list_project_files(
 ) -> dict[str, Any]:
     """List files on a project."""
     try:
-        resp = await client.get(f"/projects/{project_id}/files.json")
+        resp = await client.get(project_path(project_id, "files"))
     except RedmineAPIError as e:
         return e.as_structured()
 
@@ -59,6 +60,12 @@ async def upload_project_file(
         description: optional file description.
         version_id: optional version to associate the file with.
     """
+    # Validate the project path before uploading anything, so a bad
+    # project_id cannot leave an orphaned upload behind.
+    try:
+        files_path = project_path(project_id, "files")
+    except RedmineAPIError as e:
+        return e.as_structured()
     resolved = Path(file_path).expanduser().resolve()
 
     if not resolved.is_file():
@@ -110,10 +117,7 @@ async def upload_project_file(
         file_body["version_id"] = version_id
 
     try:
-        await client.post(
-            f"/projects/{project_id}/files.json",
-            json={"file": file_body},
-        )
+        await client.post(files_path, json={"file": file_body})
     except RedmineAPIError as e:
         return e.as_structured()
 

@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from redmine_mcp.cache.schema_db import SchemaCache
-from redmine_mcp.errors import RedmineAPIError
+from redmine_mcp.errors import RedmineAPIError, UnsafePathError
 from redmine_mcp.tools import search
 
 
@@ -132,12 +132,15 @@ async def test_search_project_name_resolves_to_numeric_id(cache):
     assert client.calls[-1][1] == "/projects/15/search.json"
 
 
-async def test_search_unresolvable_project_is_percent_encoded(cache):
+async def test_search_unresolvable_non_slug_project_is_refused(cache):
     client = FakeClient({("GET", "/search.json"): {"results": [], "total_count": 0}})
-    await search.search(client, cache, query="test", project="1?status_id=*")
+    # An unresolvable reference that is not id/slug-shaped never reaches a
+    # path: percent-encoding alone left '..' intact (paths.py).
+    with pytest.raises(UnsafePathError):
+        await search.search(client, cache, query="test", project="1?status_id=*")
     # The '?' must not leak into the URL as a query separator.
-    assert client.calls[-1][1] == "/projects/1%3Fstatus_id%3D%2A/search.json"
     assert all("?" not in path for _, path, _ in client.calls)
+    assert not any("search" in path for _, path, _ in client.calls)
 
 
 async def test_search_reports_applied_limit(cache):

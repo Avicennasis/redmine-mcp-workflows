@@ -68,6 +68,32 @@ class RedmineAPIError(Exception):
         return err.as_dict()
 
 
+class UnsafePathError(RedmineAPIError):
+    """A value bound for a URL path failed validation; nothing was sent.
+
+    Subclasses :class:`RedmineAPIError` (``status_code`` 0, like the other
+    client-side refusals) so every existing ``except RedmineAPIError`` and the
+    server's ``_wrap`` boundary render it without changes. See ``paths.py``.
+    """
+
+    def __init__(self, message: str, *, field_name: str | None = None) -> None:
+        super().__init__(status_code=0, body=message)
+        self.field_name = field_name
+
+    def as_structured(self) -> dict[str, Any]:
+        extra: dict[str, Any] = {"detail": self.body}
+        if self.field_name:
+            extra["field"] = self.field_name
+        return StructuredError(
+            error="unsafe_path_argument",
+            hint=(
+                "Refused before any request was sent: this value is placed in the "
+                "Redmine URL path and must be a plain id or identifier slug."
+            ),
+            extra=extra,
+        ).as_dict()
+
+
 # Hosts/paths that mean "an identity provider answered this request". Only
 # consulted for an HTML 401, so a broad token like "/auth" is safe here.
 _AUTH_PROXY_MARKERS = (

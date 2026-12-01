@@ -15,6 +15,7 @@ from typing import Any
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
 from ..errors import RedmineAPIError
+from ..paths import project_path
 
 
 async def list_messages(
@@ -68,7 +69,7 @@ async def list_boards(
 ) -> dict[str, Any]:
     """List forum boards for a project."""
     try:
-        resp = await client.get(f"/projects/{project_id}/boards.json")
+        resp = await client.get(project_path(project_id, "boards"))
     except RedmineAPIError as e:
         return e.as_structured()
 

@@ -16,29 +16,29 @@ Implementation notes:
     server's current version doesn't match, Redmine rejects the write
     (typically 409). We don't try to interpret that — just surface the
     underlying API error.
-  * Titles are URL-encoded with ``urllib.parse.quote(safe="")`` so spaces,
-    slashes, and unicode all survive the path. The project segment is
-    passed through verbatim — Redmine accepts both numeric ids and slugs
-    in the wiki URL routing layer.
+  * Titles are URL-encoded with ``urllib.parse.quote(safe="")`` (via
+    ``paths.build``) so spaces and unicode survive the path; ``.``/``..``
+    titles are refused. The project segment must be a numeric id or an
+    identifier slug — Redmine accepts both in the wiki URL routing layer —
+    and anything else is refused before a request is sent (``paths.py``).
 """
 
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import quote
 
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
 from ..errors import RedmineAPIError
+from ..paths import build, project_ref
 
 
 def _path(project: int | str, title: str, *, version: int | None = None) -> str:
     """Compose ``/projects/{p}/wiki/{title}.json`` (or the versioned variant)."""
-    encoded_title = quote(title, safe="")
-    base = f"/projects/{project}/wiki/{encoded_title}"
+    segments: list[object] = [project_ref(project, field="project"), "wiki", title]
     if version is not None:
-        return f"{base}/{version}.json"
-    return f"{base}.json"
+        segments.append(int(version))
+    return build("/projects", *segments)
 
 
 async def get_page(

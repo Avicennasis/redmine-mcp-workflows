@@ -22,6 +22,7 @@ from .config import Config
 from .content_boundary import strip_user_content_tags_deep
 from .errors import RedmineAPIError
 from .net_guard import host_allowed
+from .paths import check_path
 
 log = logging.getLogger(__name__)
 
@@ -138,7 +139,14 @@ class RedmineClient:
         headers: dict[str, str] | None = None,
         binary: bool = False,
         idempotent: bool | None = None,
+        _origin_checked_url: bool = False,
     ) -> Any:
+        # Path-injection backstop (see paths.py): no dot segments, encoded
+        # separators, '?', '#' or absolute URLs reach the authenticated client.
+        # Query strings travel via ``params``. get_binary() alone may pass an
+        # absolute URL, after checking its origin and path itself.
+        if not _origin_checked_url:
+            check_path(path)
         # Retry only when re-sending cannot duplicate a committed write.
         # Callers may override for a known-safe non-idempotent method.
         if idempotent is None:
@@ -211,14 +219,14 @@ class RedmineClient:
     async def get(self, path: str, *, params: dict[str, Any] | None = None) -> Any:
         return await self._request("GET", path, params=params)
 
-    async def post(self, path: str, *, json: Any) -> Any:
-        return await self._request("POST", path, json=json)
+    async def post(self, path: str, *, json: Any, params: dict[str, Any] | None = None) -> Any:
+        return await self._request("POST", path, json=json, params=params)
 
-    async def put(self, path: str, *, json: Any) -> Any:
-        return await self._request("PUT", path, json=json)
+    async def put(self, path: str, *, json: Any, params: dict[str, Any] | None = None) -> Any:
+        return await self._request("PUT", path, json=json, params=params)
 
-    async def delete(self, path: str) -> Any:
-        return await self._request("DELETE", path)
+    async def delete(self, path: str, *, params: dict[str, Any] | None = None) -> Any:
+        return await self._request("DELETE", path, params=params)
 
     async def post_binary(
         self,
@@ -264,6 +272,11 @@ class RedmineClient:
                 ),
                 secrets=self._secrets,
             )
+        if httpx.URL(path).is_absolute_url:
+            # Same origin is established above; the path part still has to
+            # pass the same check every relative path gets in _request.
+            check_path(httpx.URL(path).raw_path.decode("ascii"))
+            return await self._request("GET", path, binary=True, _origin_checked_url=True)
         return await self._request("GET", path, binary=True)
 
     async def paginate(

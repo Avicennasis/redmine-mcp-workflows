@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import contextlib
 from typing import Any
-from urllib.parse import quote
 
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
-from ..errors import RedmineAPIError
+from ..errors import RedmineAPIError, UnsafePathError
+from ..paths import is_project_ref, project_path
 
 _INCLUDE = "trackers,issue_categories,enabled_modules"
 
@@ -36,14 +36,22 @@ async def describe_project(
     fall back to a name lookup, not bubble a generic 404.
     """
     ident_str = str(project_ident)
-    ident_segment = quote(ident_str, safe="")
 
     cached = cache.get_project(ident_str)
     if cached is not None:
         return {**cached, "source": "cache"}
 
+    if not is_project_ref(ident_str):
+        # Not an id or identifier slug (e.g. a display name, or a crafted
+        # "../users/7"): Redmine could only 404 it, and it must never be
+        # spliced into a path. resolve_project_id falls back to a name lookup.
+        return {
+            "error": "project_not_found",
+            "hint": f"No project matches {ident_str!r}.",
+        }
+
     try:
-        payload = await client.get(f"/projects/{ident_segment}.json", params={"include": _INCLUDE})
+        payload = await client.get(project_path(ident_str), params={"include": _INCLUDE})
     except RedmineAPIError as e:
         if e.status_code == 404:
             return {
@@ -197,12 +205,18 @@ async def project_path_segment(
     """Return a safe URL path segment for a project reference.
 
     Prefers a resolved numeric id (Redmine's ``/projects/:id`` accepts an id
-    or an identifier slug). Falls back to the percent-encoded original so a
-    value such as ``"1?status_id=*"`` cannot inject URL structure — Redmine
-    IGNORES unknown filter params rather than rejecting them, so an
-    unescaped ``?`` would silently change the query.
+    or an identifier slug). An unresolved reference is used only if it is
+    itself id- or slug-shaped; anything else raises :class:`UnsafePathError`.
+    Percent-encoding alone was not enough: ``quote("..")`` is ``".."``, and a
+    value such as ``"1?status_id=*"`` must not inject URL structure — Redmine
+    IGNORES unknown filter params rather than rejecting them.
     """
     resolved = await resolve_project_id(client, cache, ident)
     if resolved is not None:
         return str(resolved)
-    return quote(str(ident), safe="")
+    if is_project_ref(ident):
+        return str(ident)
+    raise UnsafePathError(
+        f"project={str(ident)[:80]!r} did not resolve and is not an id or identifier slug",
+        field_name="project",
+    )

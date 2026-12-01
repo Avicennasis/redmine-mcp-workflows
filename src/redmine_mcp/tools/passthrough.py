@@ -24,6 +24,7 @@ Why method+path instead of one URL string:
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import parse_qsl
 
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
@@ -67,7 +68,9 @@ async def request(
     Args:
         method: HTTP verb. Case-insensitive; normalized to upper.
         path: must start with ``/``. Joined onto the configured
-            ``REDMINE_URL`` by the underlying client.
+            ``REDMINE_URL`` by the underlying client. A ``?query`` part is
+            sent as query params (merged under explicit ``params`` for GET);
+            the client refuses dot segments, fragments and encoded separators.
         body: JSON body for POST / PUT / PATCH. Ignored for GET / DELETE.
         params: query-string params for GET.
 
@@ -101,17 +104,26 @@ async def request(
             },
         )
 
+    # The client refuses '?' in a path (path-injection backstop), so a query
+    # string the caller wrote into the path is carried as real params. As
+    # before, explicit ``params`` apply to GET only.
+    # partition, not urlsplit: urlsplit would read "//host/x?q" as a netloc
+    # and silently drop it; the route must reach the client's path check as-is.
+    route, _, query = path.partition("?")
+    path_query = dict(parse_qsl(query, keep_blank_values=True))
+    query_kw = {"params": path_query} if path_query else {}
+
     try:
         if method_norm == "GET":
-            resp = await client.get(path, params=params)
+            resp = await client.get(route, params={**path_query, **(params or {})} or None)
         elif method_norm == "DELETE":
-            resp = await client.delete(path)
+            resp = await client.delete(route, **query_kw)
         elif method_norm == "POST":
-            resp = await client.post(path, json=body if body is not None else {})
+            resp = await client.post(route, json=body if body is not None else {}, **query_kw)
         elif method_norm == "PUT":
-            resp = await client.put(path, json=body if body is not None else {})
+            resp = await client.put(route, json=body if body is not None else {}, **query_kw)
         else:  # PATCH — _request handles arbitrary methods
-            resp = await client._request("PATCH", path, json=body)
+            resp = await client._request("PATCH", route, json=body, **query_kw)
     except RedmineAPIError as e:
         return _envelope(
             method=method_norm,

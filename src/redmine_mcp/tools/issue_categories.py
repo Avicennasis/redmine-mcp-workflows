@@ -14,6 +14,7 @@ from typing import Any
 from ..cache.schema_db import SchemaCache
 from ..client import RedmineClient
 from ..errors import RedmineAPIError
+from ..paths import project_path
 
 
 async def list_issue_categories(
@@ -24,7 +25,7 @@ async def list_issue_categories(
 ) -> dict[str, Any]:
     """List issue categories for a project."""
     try:
-        resp = await client.get(f"/projects/{project_id}/issue_categories.json")
+        resp = await client.get(project_path(project_id, "issue_categories"))
     except RedmineAPIError as e:
         return e.as_structured()
 
@@ -58,7 +59,7 @@ async def create_issue_category(
 
     try:
         resp = await client.post(
-            f"/projects/{project_id}/issue_categories.json",
+            project_path(project_id, "issue_categories"),
             json={"issue_category": body},
         )
     except RedmineAPIError as e:
@@ -114,12 +115,11 @@ async def delete_issue_category(
         category_id: numeric category id.
         reassign_to_id: optional category id to reassign affected issues to.
     """
-    path = f"/issue_categories/{category_id}.json"
-    if reassign_to_id is not None:
-        path = f"/issue_categories/{category_id}.json?reassign_to_id={int(reassign_to_id)}"
+    path = f"/issue_categories/{int(category_id)}.json"
+    params = {"reassign_to_id": int(reassign_to_id)} if reassign_to_id is not None else None
 
     try:
-        await client.delete(path)
+        await client.delete(path, params=params)
     except RedmineAPIError as e:
         if e.status_code == 404:
             return {

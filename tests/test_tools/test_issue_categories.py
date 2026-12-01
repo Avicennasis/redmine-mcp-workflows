@@ -36,8 +36,8 @@ class FakeClient:
             raise self._errors[("PUT", path)]
         return self._responses.get(("PUT", path))
 
-    async def delete(self, path):
-        self.calls.append(("DELETE", path, None))
+    async def delete(self, path, *, params=None):
+        self.calls.append(("DELETE", path, params))
         if ("DELETE", path) in self._errors:
             raise self._errors[("DELETE", path)]
         return self._responses.get(("DELETE", path))
@@ -135,8 +135,8 @@ async def test_delete_issue_category_with_reassign(cache):
         reassign_to_id=2,
     )
     assert result["deleted"] is True
-    path = client.calls[-1][1]
-    assert "reassign_to_id=2" in path
+    # The reassignment travels as a query param, never spliced into the path.
+    assert client.calls[-1] == ("DELETE", "/issue_categories/1.json", {"reassign_to_id": 2})
 
 
 async def test_delete_issue_category_404(cache):
