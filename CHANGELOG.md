@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** `Config.from_env()` now rejects relative entries in
+  `REDMINE_MCP_ALLOWED_DIRECTORIES` at startup with a `ValueError` naming the
+  offending entries. Relative paths resolved against the server's working
+  directory, which the operator may not control; list absolute paths instead.
+  (#53846)
+
 ## [2.0.1] — 2026-12-01
 
 First published release since 1.1.0: it also carries the unreleased 2.0.0

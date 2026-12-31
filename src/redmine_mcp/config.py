@@ -53,7 +53,17 @@ def _parse_headers(raw: str | None) -> dict[str, str]:
 def _parse_directories(raw: str | None) -> tuple[Path, ...]:
     if not raw:
         return tuple(Path(p) for p in DEFAULT_ALLOWED_DIRECTORIES)
-    return tuple(Path(p.strip()).expanduser() for p in raw.split(",") if p.strip())
+    parsed = tuple(Path(p.strip()).expanduser() for p in raw.split(",") if p.strip())
+    # A relative entry would resolve against whatever CWD the server process
+    # happens to run in, which the operator may not control — refuse it at
+    # startup instead of silently allowing an unpredictable directory.
+    relative = [str(p) for p in parsed if not p.is_absolute()]
+    if relative:
+        raise ValueError(
+            "REDMINE_MCP_ALLOWED_DIRECTORIES must list absolute directory paths "
+            f"(relative entries are not allowed): {', '.join(relative)}"
+        )
+    return parsed
 
 
 def _parse_names(raw: str | None) -> frozenset[str]:

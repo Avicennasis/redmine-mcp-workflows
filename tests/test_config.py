@@ -103,6 +103,21 @@ def test_allowed_directories_list() -> None:
     )
 
 
+def test_allowed_directories_rejects_relative_paths() -> None:
+    with pytest.raises(ValueError) as excinfo:
+        Config.from_env(env={"REDMINE_MCP_ALLOWED_DIRECTORIES": "/tmp,relative/dir,uploads"})
+    message = str(excinfo.value)
+    assert "relative/dir" in message
+    assert "uploads" in message
+    # Absolute entries are not offenders and must not be named.
+    assert "/tmp" not in message
+
+
+def test_allowed_directories_all_absolute_not_rejected() -> None:
+    cfg = Config.from_env(env={"REDMINE_MCP_ALLOWED_DIRECTORIES": "/tmp,/srv/uploads"})
+    assert cfg.allowed_directories == (Path("/tmp"), Path("/srv/uploads"))
+
+
 def test_log_level_uppercased() -> None:
     cfg = Config.from_env(env={"REDMINE_MCP_LOG_LEVEL": "debug"})
     assert cfg.log_level == "DEBUG"
