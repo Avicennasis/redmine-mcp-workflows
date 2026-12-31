@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .logging_utils import redact, redact_value
+from .secrets import strip_sensitive
 
 
 @dataclass
@@ -30,8 +31,10 @@ class StructuredError:
         # Error payloads are the boundary between the server and the LLM
         # context window: scrub credential-shaped strings here so no error
         # path can leak an API key/token, while leaving URLs, hosts and field
-        # values intact for diagnostics.
-        return redact_value(d)
+        # values intact for diagnostics. Sensitive *keys* (api_key, password)
+        # are dropped from the payload tree as well, not just their values
+        # (#53876).
+        return redact_value(strip_sensitive(d))
 
 
 # ---------------------------------------------------------------------
