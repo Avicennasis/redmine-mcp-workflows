@@ -1114,6 +1114,7 @@ async def redmine_search_issues(
     offset: int = 0,
     brief: bool = False,
     fields: list | str = "",
+    include_subprojects: bool | None = None,
 ) -> str:
     """Search/list issues with optional filters and pagination.
 
@@ -1158,6 +1159,14 @@ async def redmine_search_issues(
             keys to return per issue, e.g. ``["subject", "status"]``; ``id``
             is always included. Overrides ``brief``. An unknown key returns
             ``unknown_issue_fields`` with the valid names.
+        include_subprojects: optional tri-state subproject scope. ``True``
+            sends Redmine's ``subproject_id=*`` (include every subproject of
+            the project), ``False`` sends ``subproject_id=!*`` (the project
+            itself only), and ``None`` (default) omits the parameter, leaving
+            Redmine's own default in play. Like ``custom_fields``, it is
+            refused alongside ``query_id`` (``query_id_conflicts_with_include_subprojects``)
+            because a saved query's scope may win and the filter be dropped
+            silently.
 
     Returns ``{issues, total_count, limit, offset, query}`` — plus ``fields``
     (the keys kept) when ``brief``/``fields`` projected the rows. Each
@@ -1194,6 +1203,7 @@ async def redmine_search_issues(
             limit=limit,
             offset=offset,
             fields=projection,
+            include_subprojects=include_subprojects,
         )
 
     return await _wrap(factory)

@@ -1116,6 +1116,7 @@ async def search_issues(
     sort: str | None = None,
     assigned_to: int | str | None = None,
     parent_id: int | None = None,
+    include_subprojects: bool | None = None,
     limit: int = 25,
     offset: int = 0,
     fields: list[str] | None = None,
@@ -1153,6 +1154,13 @@ async def search_issues(
     ``sort`` is forwarded verbatim to Redmine, which accepts
     ``field[:desc]`` and comma-separated lists, including custom fields as
     ``cf_<id>`` (e.g. ``"cf_5:desc"``).
+
+    ``include_subprojects`` controls the project scope sent as Redmine's
+    ``subproject_id``: ``True`` emits ``*`` (all subprojects), ``False``
+    emits ``!*`` (the project itself only), and ``None`` (default) omits
+    the parameter, leaving Redmine's own default in play. Like
+    ``custom_fields``, it is refused alongside ``query_id``: a saved
+    query's own scope may win and ``subproject_id`` be dropped silently.
     """
     projection: list[str] | None = None
     if fields is not None:
@@ -1181,6 +1189,17 @@ async def search_issues(
                 ),
                 "query_id": query_id,
                 "custom_fields": sorted(str(k) for k in custom_fields),
+            }
+        if include_subprojects is not None:
+            return {
+                "error": "query_id_conflicts_with_include_subprojects",
+                "hint": (
+                    "A saved query's own project scope may win and subproject_id be "
+                    "dropped silently, so the result would ignore your scope filter "
+                    "without saying so. Use either query_id alone, or "
+                    "include_subprojects without query_id."
+                ),
+                "query_id": query_id,
             }
         params["query_id"] = query_id
     if query:
@@ -1256,6 +1275,10 @@ async def search_issues(
         params["assigned_to_id"] = assigned_to
     if parent_id is not None:
         params["parent_id"] = parent_id
+    if include_subprojects is not None:
+        # Redmine's subproject scope tokens: "*" includes every subproject of
+        # the project, "!*" restricts the search to the project itself.
+        params["subproject_id"] = "*" if include_subprojects else "!*"
 
     payload = await client.get("/issues.json", params=params)
     issues = payload.get("issues", []) if isinstance(payload, dict) else []

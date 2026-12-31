@@ -1748,6 +1748,45 @@ async def test_search_issues_omits_query_id_when_not_set(cache: SchemaCache) -> 
     assert "query_id" not in params
 
 
+async def test_search_issues_include_subprojects_true_sends_star(cache: SchemaCache) -> None:
+    """include_subprojects=True widens scope to all subprojects (subproject_id=*)."""
+    _seed_tracker_and_project(cache)
+    client = FakeClient({("GET", "/issues.json"): {"issues": [], "total_count": 0}})
+    await issues.search_issues(client, cache, project="claudecode", include_subprojects=True)
+    params = next(c for c in client.calls if c[0] == "GET")[2]
+    assert params["subproject_id"] == "*"
+
+
+async def test_search_issues_include_subprojects_false_sends_bang_star(cache: SchemaCache) -> None:
+    """include_subprojects=False narrows scope to the project itself (subproject_id=!*)."""
+    _seed_tracker_and_project(cache)
+    client = FakeClient({("GET", "/issues.json"): {"issues": [], "total_count": 0}})
+    await issues.search_issues(client, cache, project="claudecode", include_subprojects=False)
+    params = next(c for c in client.calls if c[0] == "GET")[2]
+    assert params["subproject_id"] == "!*"
+
+
+async def test_search_issues_omits_subproject_id_when_not_set(cache: SchemaCache) -> None:
+    """Default behavior unchanged — no subproject_id key on the wire when omitted."""
+    client = FakeClient({("GET", "/issues.json"): {"issues": [], "total_count": 0}})
+    await issues.search_issues(client, cache, query="bug")
+    params = next(c for c in client.calls if c[0] == "GET")[2]
+    assert "subproject_id" not in params
+
+
+async def test_search_issues_refuses_query_id_together_with_include_subprojects(
+    cache: SchemaCache,
+) -> None:
+    # Redmine may ignore subproject_id when a saved query_id is also given, so
+    # the scope filter would be silently dropped. Refuse rather than answer wrongly,
+    # on the same reasoning as query_id_conflicts_with_custom_fields.
+    client = FakeClient({("GET", "/issues.json"): {"issues": [], "total_count": 0}})
+    result = await issues.search_issues(client, cache, query_id=12, include_subprojects=True)
+    assert result["error"] == "query_id_conflicts_with_include_subprojects"
+    assert result["query_id"] == 12
+    assert not any(c[1] == "/issues.json" for c in client.calls)
+
+
 async def test_search_issues_caps_limit_at_100(cache: SchemaCache) -> None:
     client = FakeClient(
         {
