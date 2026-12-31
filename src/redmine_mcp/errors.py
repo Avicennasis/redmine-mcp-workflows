@@ -60,10 +60,22 @@ class RedmineAPIError(Exception):
         super().__init__(redact(f"Redmine API error {status_code}: {body!r}", self._secrets))
 
     def as_structured(self) -> dict[str, Any]:
+        extra: dict[str, Any] = {
+            "status_code": self.status_code,
+            "body": redact_value(self.body, self._secrets),
+        }
+        # 406 is Redmine's refusal of an upload (over attachment_max_size,
+        # disallowed type) and carries the same ``{ errors: [...] }`` envelope
+        # as a 422. Surface the messages as a first-class field so callers do
+        # not have to dig them out of the raw body. (#53845)
+        if self.status_code == 406:
+            messages = _extract_error_messages(self.body)
+            if messages:
+                extra["messages"] = redact_value(messages, self._secrets)
         err = StructuredError(
             error=f"redmine_api_{self.status_code}",
             hint=redact(self.hint or _hint_for_status(self.status_code, self.body), self._secrets),
-            extra={"status_code": self.status_code, "body": redact_value(self.body, self._secrets)},
+            extra=extra,
         )
         return err.as_dict()
 
@@ -123,6 +135,20 @@ def _looks_like_proxy_denial(body: Any) -> bool:
     return any(marker in lowered for marker in _AUTH_PROXY_MARKERS)
 
 
+def _extract_error_messages(body: Any) -> list[str]:
+    """Parse Redmine's ``{ errors: [...] }`` envelope defensively.
+
+    Redmine answers validation failures (422) and refused uploads (406) with
+    this shape. A body that does not match yields an empty list, leaving the
+    caller with the generic hint instead of a crash. (#53845)
+    """
+    if isinstance(body, dict):
+        errors = body.get("errors")
+        if isinstance(errors, list):
+            return [str(e) for e in errors]
+    return []
+
+
 def _hint_for_status(code: int, body: Any = None) -> str:
     if code == 401:
         if _looks_like_proxy_denial(body):
@@ -141,6 +167,21 @@ def _hint_for_status(code: int, body: Any = None) -> str:
         return "Access denied. The current user lacks permission for this operation."
     if code == 404:
         return "Resource not found. Verify the issue/project/tracker ID."
+    if code == 406:
+        # 406 is Redmine's rejection code for a refused upload (a file over
+        # attachment_max_size, a disallowed type). Surface the server's own
+        # messages when present; otherwise point at the upload settings,
+        # which is where the fix almost always lives. (#53845)
+        messages = _extract_error_messages(body)
+        if messages:
+            return (
+                "Redmine refused the upload: " + "; ".join(messages) + ". "
+                "Check the server's attachment_max_size setting and permitted file types."
+            )
+        return (
+            "Redmine refused the upload (HTTP 406) but gave no details. "
+            "Check the server's attachment_max_size setting and permitted file types."
+        )
     if code == 422:
         return "Validation failed server-side. Inspect 'body' for the field-level reason."
     if 500 <= code < 600:

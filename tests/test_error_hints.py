@@ -67,6 +67,100 @@ def test_as_structured_keeps_an_explicit_hint():
     assert err["hint"] == "caller-supplied"
 
 
+# --- HTTP 406: refused uploads (#53845) -----------------------------------
+#
+# 406 is Redmine's rejection code for a refused upload (a file over
+# attachment_max_size, a disallowed type). It carries the same
+# ``{ errors: [...] }`` envelope as a 422, so the messages must be surfaced
+# and, when the body has no details, the hint must point at the server-side
+# upload settings instead of leaving the caller guessing.
+
+UPLOAD_406_BODY = {
+    "errors": [
+        "Attachment is too big (maximum allowed size is 5242880 bytes)",
+        "Allowed file types are png, jpg, pdf",
+    ]
+}
+
+
+def test_406_hint_mentions_upload_constraints():
+    hint = _hint_for_status(406, UPLOAD_406_BODY)
+    assert "upload" in hint.lower()
+    assert "attachment_max_size" in hint
+    assert "file type" in hint.lower()
+
+
+def test_406_hint_surfaces_redmine_messages():
+    hint = _hint_for_status(406, UPLOAD_406_BODY)
+    assert "Attachment is too big" in hint
+    assert "Allowed file types are png, jpg, pdf" in hint
+
+
+def test_406_without_details_still_points_at_upload_settings():
+    hint = _hint_for_status(406, "")
+    assert "attachment_max_size" in hint
+    assert "file type" in hint.lower()
+
+
+def test_406_with_non_json_body_is_graceful():
+    """Redmine (or a proxy) may answer 406 with HTML; never raise."""
+    hint = _hint_for_status(406, "<html><body>406 Not Acceptable</body></html>")
+    assert "attachment_max_size" in hint
+
+
+def test_406_with_errors_envelope_extracts_messages():
+    err = RedmineAPIError(406, UPLOAD_406_BODY).as_structured()
+
+    assert err["error"] == "redmine_api_406"
+    assert err["status_code"] == 406
+    assert err["messages"] == UPLOAD_406_BODY["errors"]
+    assert "Attachment is too big" in err["hint"]
+    assert "attachment_max_size" in err["hint"]
+
+
+def test_406_with_empty_body_has_no_messages_but_keeps_hint():
+    err = RedmineAPIError(406, "").as_structured()
+
+    assert err["error"] == "redmine_api_406"
+    assert "messages" not in err
+    assert "attachment_max_size" in err["hint"]
+
+
+def test_406_with_non_json_body_has_no_messages():
+    err = RedmineAPIError(406, "<html>406</html>").as_structured()
+
+    assert err["error"] == "redmine_api_406"
+    assert "messages" not in err
+    assert "attachment_max_size" in err["hint"]
+
+
+def test_406_messages_are_masked_like_the_body():
+    """A configured credential echoed by the server must not reach the caller."""
+    key = "tenant-key-Zq81"
+    err = RedmineAPIError(406, {"errors": [f"refused for {key}"]}, secrets=(key,)).as_structured()
+    assert key not in str(err)
+    assert err["messages"] == err["body"]["errors"]
+
+
+def test_406_error_kind_is_distinct_from_422():
+    """406 (refused upload) must not be rendered as the generic 422 kind."""
+    err = RedmineAPIError(406, UPLOAD_406_BODY).as_structured()
+    assert err["error"] == "redmine_api_406"
+    assert err["error"] != "redmine_api_422"
+
+
+def test_406_keeps_an_explicit_hint():
+    err = RedmineAPIError(406, UPLOAD_406_BODY, hint="caller-supplied").as_structured()
+    assert err["hint"] == "caller-supplied"
+    # Messages are still extracted even when the caller supplies a hint.
+    assert err["messages"] == UPLOAD_406_BODY["errors"]
+
+
+def test_422_hint_is_unchanged():
+    """Regression guard: the 406 work must not disturb the 422 hint."""
+    assert _hint_for_status(422).startswith("Validation failed")
+
+
 def test_other_status_hints_are_unchanged():
     """Regression guard: the 401 work must not disturb the other statuses."""
     assert _hint_for_status(403).startswith("Access denied")
