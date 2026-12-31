@@ -32,7 +32,7 @@ Every write validates against the schema cache — status transitions, custom fi
 | `redmine_close_issue` | Move an issue to its first `is_closed` status. Checks the held gate before closing; `clear_held=True` releases the hold in the same update. |
 | `redmine_copy_issue` | Duplicate an issue, with optional field overrides and copies of subtasks, watchers and relations. |
 | `redmine_delete_issue` | Permanently delete an issue. Cannot be undone. |
-| `redmine_search_issues` | Search/list issues with optional filters, pagination, and saved query support. Filter on custom fields via `custom_fields` (keys may be numeric ids or field names) and order with `sort` (accepts `cf_<id>:desc`). `brief=True` or `fields=[...]` returns only the named keys per issue instead of whole issues. |
+| `redmine_search_issues` | Search/list issues with optional filters, pagination, and saved query support. Filter on custom fields via `custom_fields` (keys may be numeric ids or field names) and order with `sort` (accepts `cf_<id>:desc`). `brief=True` or `fields=[...]` returns only the named keys per issue instead of whole issues. `include_subprojects=True/False` scopes the search to (all) subprojects of the project via Redmine's `subproject_id=*` / `!*`; omitted leaves Redmine's default. Refused alongside `query_id`. |
 | `redmine_my_issues` | Issues assigned to the current user. |
 | `redmine_list_child_issues` | List an issue's child tickets, optionally filtered by assignee. |
 
