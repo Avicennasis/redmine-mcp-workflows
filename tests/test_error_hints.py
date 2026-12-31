@@ -134,6 +134,14 @@ def test_406_with_non_json_body_has_no_messages():
     assert "attachment_max_size" in err["hint"]
 
 
+def test_406_messages_are_masked_like_the_body():
+    """A configured credential echoed by the server must not reach the caller."""
+    key = "tenant-key-Zq81"
+    err = RedmineAPIError(406, {"errors": [f"refused for {key}"]}, secrets=(key,)).as_structured()
+    assert key not in str(err)
+    assert err["messages"] == err["body"]["errors"]
+
+
 def test_406_error_kind_is_distinct_from_422():
     """406 (refused upload) must not be rendered as the generic 422 kind."""
     err = RedmineAPIError(406, UPLOAD_406_BODY).as_structured()

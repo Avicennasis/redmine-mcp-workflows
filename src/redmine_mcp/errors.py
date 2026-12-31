@@ -71,7 +71,7 @@ class RedmineAPIError(Exception):
         if self.status_code == 406:
             messages = _extract_error_messages(self.body)
             if messages:
-                extra["messages"] = messages
+                extra["messages"] = redact_value(messages, self._secrets)
         err = StructuredError(
             error=f"redmine_api_{self.status_code}",
             hint=redact(self.hint or _hint_for_status(self.status_code, self.body), self._secrets),
