@@ -167,6 +167,62 @@ async def test_get_issue_leaves_project_when_not_cached(cache: SchemaCache) -> N
     assert result["issue"]["project"] == {"id": 999, "name": "Uncached"}
 
 
+async def test_get_issue_section_status_requested_and_empty(cache: SchemaCache) -> None:
+    client = FakeClient(
+        {
+            ("GET", "/issues/42.json"): {
+                "issue": {"id": 42, "journals": [], "watchers": []},
+            },
+        }
+    )
+    result = await issues.get_issue(client, cache, 42, include="journals,watchers")
+    assert result["section_status"] == {
+        "attachments": "not_requested",
+        "children": "not_requested",
+        "journals": "empty",
+        "relations": "not_requested",
+        "watchers": "empty",
+    }
+
+
+async def test_get_issue_section_status_requested_but_omitted(cache: SchemaCache) -> None:
+    client = FakeClient(
+        {
+            ("GET", "/issues/42.json"): {
+                "issue": {"id": 42, "journals": [{"id": 1}]},
+            },
+        }
+    )
+    result = await issues.get_issue(client, cache, 42, include="attachments,journals")
+    # attachments was requested but Redmine omitted the key entirely:
+    # not_returned, NOT empty and not a permission inference.
+    assert result["section_status"] == {
+        "attachments": "not_returned",
+        "children": "not_requested",
+        "journals": "present",
+        "relations": "not_requested",
+        "watchers": "not_requested",
+    }
+
+
+async def test_get_issue_section_status_default_includes(cache: SchemaCache) -> None:
+    client = FakeClient(
+        {
+            ("GET", "/issues/42.json"): {
+                "issue": {"id": 42, "attachments": [{"id": 7}]},
+            },
+        }
+    )
+    result = await issues.get_issue(client, cache, 42)
+    assert result["section_status"] == {
+        "attachments": "present",
+        "children": "not_requested",
+        "journals": "not_returned",
+        "relations": "not_returned",
+        "watchers": "not_returned",
+    }
+
+
 async def test_get_issue_does_not_use_duplicate_name_after_id_miss(
     cache: SchemaCache,
 ) -> None:

@@ -44,6 +44,11 @@ from ..validation import transitions
 
 DEFAULT_INCLUDE = "attachments,journals,relations,watchers"
 
+# Optional issue sections Redmine returns via ``include=``. get_issue reports
+# per-section visibility (see ticket #53850) so callers can tell an empty
+# section from one Redmine silently omitted.
+OPTIONAL_SECTIONS = ("attachments", "children", "journals", "relations", "watchers")
+
 DIFFICULTY_FIELD_NAME = "Difficulty"
 DIFFICULTY_DEFAULT_VALUE = "Unclassified"
 
@@ -486,6 +491,28 @@ def _issue_with_pending_custom_fields(
 # ---------------------------------------------------------------------
 
 
+def _section_status(issue: dict[str, Any], requested: set[str]) -> dict[str, str]:
+    """Per-section visibility for the optional issue sections.
+
+    ``present`` — requested and returned with content; ``empty`` — requested
+    and returned but empty; ``not_returned`` — requested but the key is absent
+    from the response (does NOT establish that the section is empty, and must
+    not be read as a permission failure); ``not_requested`` — not in the
+    include list.
+    """
+    status: dict[str, str] = {}
+    for section in OPTIONAL_SECTIONS:
+        if section not in requested:
+            status[section] = "not_requested"
+        elif section not in issue:
+            status[section] = "not_returned"
+        elif not issue[section]:
+            status[section] = "empty"
+        else:
+            status[section] = "present"
+    return status
+
+
 def _attach_project_identifier(cache: SchemaCache, issue: dict[str, Any]) -> dict[str, Any]:
     """Add ``project.identifier`` to an issue from the project cache.
 
@@ -522,7 +549,13 @@ async def get_issue(
     *,
     include: str | None = None,
 ) -> dict[str, Any]:
-    """Fetch a single issue, enriching ``project.identifier`` from the cache."""
+    """Fetch a single issue, enriching ``project.identifier`` from the cache.
+
+    The result also carries a ``section_status`` dict mapping each optional
+    section (see :data:`OPTIONAL_SECTIONS`) to ``present``, ``empty``,
+    ``not_returned`` (requested but omitted by Redmine — not a permission
+    inference) or ``not_requested``.
+    """
     params = {"include": include if include is not None else DEFAULT_INCLUDE}
     payload = await client.get(f"/issues/{issue_id}.json", params=params)
     issue = payload.get("issue") if isinstance(payload, dict) else None
@@ -532,7 +565,12 @@ async def get_issue(
             "hint": f"Issue {issue_id} not found.",
             "issue_id": issue_id,
         }
-    return {"issue": _attach_project_identifier(cache, issue), "source": "api"}
+    requested = {part.strip() for part in params["include"].split(",") if part.strip()}
+    return {
+        "issue": _attach_project_identifier(cache, issue),
+        "section_status": _section_status(issue, requested),
+        "source": "api",
+    }
 
 
 async def create_issue(

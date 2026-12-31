@@ -679,7 +679,11 @@ async def redmine_get_issue(issue_id: int, include: str = "") -> str:
             string to use the default.
 
         Read-only — no workflow validation. ``project.identifier`` is
-        enriched from the project cache when available.
+        enriched from the project cache when available. The result also
+        includes a ``section_status`` dict mapping each optional section
+        (attachments, children, journals, relations, watchers) to
+        ``present``, ``empty``, ``not_returned`` (requested but omitted by
+        Redmine — not a permission inference) or ``not_requested``.
     """
     inc = include if include else None
 
