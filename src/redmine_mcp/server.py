@@ -42,6 +42,7 @@ from .content_boundary import wrap_user_content_fields
 from .errors import ReadOnlyModeError, RedmineAPIError
 from .logging_utils import install_redaction
 from .metrics import METRICS
+from .secrets import strip_sensitive
 from .tool_filter import filter_tool_names
 from .tools import (
     activity,
@@ -359,7 +360,9 @@ async def _wrap(coro_factory, *, write: bool = False, quiet: bool = False):
             # reaches the caller's context window.
             if quiet and isinstance(result, dict):
                 result = _quiet_reduce(result)
-            return _dump(wrap_user_content_fields(result))
+            # Drop credential-bearing keys (api_key, password) from every
+            # tool response before anything else touches it (#53876).
+            return _dump(wrap_user_content_fields(strip_sensitive(result)))
         except RedmineAPIError as e:
             failed = True
             return _dump(e.as_structured())

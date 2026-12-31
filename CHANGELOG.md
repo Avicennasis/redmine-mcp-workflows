@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **`api_key` and `password` fields are stripped from every tool response and
+  error body** (#53876). Redmine returns these credential fields on user
+  objects (and any endpoint that echoes them back); they previously reached the
+  LLM context window verbatim. New `secrets.strip_sensitive()` recursively
+  removes the keys from every successful tool result in `_wrap` (before
+  boundary tagging and serialization, so user, list, and passthrough responses
+  are all covered) and from `StructuredError.as_dict()`, which scrubs API error
+  bodies too. The existing credential-value redaction is unchanged.
+
 ## [2.0.1] — 2026-12-01
 
 First published release since 1.1.0: it also carries the unreleased 2.0.0
