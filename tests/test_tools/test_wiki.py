@@ -415,3 +415,118 @@ async def test_delete_page_url_encodes_title(cache: SchemaCache) -> None:
     )
     await wiki.delete_page(client, cache, "claudecode", "Old Notes")
     assert client.calls[-1][1] == "/projects/claudecode/wiki/Old%20Notes.json"
+
+
+# ---------------------------------------------------------------------
+# list_wiki_pages
+# ---------------------------------------------------------------------
+
+
+async def test_list_wiki_pages_happy_path(cache: SchemaCache) -> None:
+    """Index payload is normalized to title/version/parent/author/timestamps."""
+    client = FakeClient(
+        {
+            ("GET", "/projects/claudecode/wiki/index.json"): {
+                "wiki_pages": [
+                    {
+                        "title": "Home",
+                        "version": 3,
+                        "author": {"id": 7, "name": "Léon"},
+                        "parent": {"title": "Sandbox"},
+                        "updated_on": "2026-01-02T10:00:00Z",
+                        "created_on": "2025-12-01T09:00:00Z",
+                    },
+                    {
+                        "title": "Release Notes",
+                        "version": 1,
+                        "author": "Ada",
+                        "updated_on": "2026-01-03T11:00:00Z",
+                        "created_on": "2026-01-03T11:00:00Z",
+                    },
+                ],
+            },
+        }
+    )
+    result = await wiki.list_wiki_pages(client, cache, "claudecode")
+    assert result["source"] == "api"
+    assert result["project"] == "claudecode"
+    pages = result["pages"]
+    assert [p["title"] for p in pages] == ["Home", "Release Notes"]
+    assert pages[0]["version"] == 3
+    assert pages[0]["parent_title"] == "Sandbox"
+    assert pages[0]["author"] == "Léon"
+    assert pages[0]["updated_on"] == "2026-01-02T10:00:00Z"
+    assert pages[0]["created_on"] == "2025-12-01T09:00:00Z"
+    # Index rows may carry author as a plain string and no parent at all.
+    assert pages[1]["author"] == "Ada"
+    assert pages[1]["parent_title"] is None
+    assert client.calls == [("GET", "/projects/claudecode/wiki/index.json", None)]
+
+
+async def test_list_wiki_pages_empty_wiki(cache: SchemaCache) -> None:
+    """A project with no wiki pages returns an empty list, not an error."""
+    client = FakeClient({("GET", "/projects/claudecode/wiki/index.json"): {"wiki_pages": []}})
+    result = await wiki.list_wiki_pages(client, cache, "claudecode")
+    assert result["pages"] == []
+    assert result["count"] == 0
+    assert result["source"] == "api"
+
+
+async def test_list_wiki_pages_missing_key_is_empty(cache: SchemaCache) -> None:
+    """Some Redmine builds omit ``wiki_pages`` entirely for an empty wiki."""
+    client = FakeClient({("GET", "/projects/claudecode/wiki/index.json"): {}})
+    result = await wiki.list_wiki_pages(client, cache, "claudecode")
+    assert result["pages"] == []
+    assert result["count"] == 0
+
+
+async def test_list_wiki_pages_handles_missing_metadata_fields(
+    cache: SchemaCache,
+) -> None:
+    """Older Redmine versions may omit fields; normalize to None gracefully."""
+    client = FakeClient(
+        {
+            ("GET", "/projects/claudecode/wiki/index.json"): {
+                "wiki_pages": [{"title": "Home"}],
+            },
+        }
+    )
+    result = await wiki.list_wiki_pages(client, cache, "claudecode")
+    page = result["pages"][0]
+    assert page["title"] == "Home"
+    assert page["version"] is None
+    assert page["parent_title"] is None
+    assert page["author"] is None
+    assert page["updated_on"] is None
+
+
+async def test_list_wiki_pages_propagates_403(cache: SchemaCache) -> None:
+    client = FakeClient(
+        errors={
+            ("GET", "/projects/claudecode/wiki/index.json"): RedmineAPIError(
+                status_code=403,
+                body={"errors": ["Forbidden"]},
+            ),
+        }
+    )
+    result = await wiki.list_wiki_pages(client, cache, "claudecode")
+    assert result["error"] == "redmine_api_403"
+
+
+async def test_list_wiki_pages_propagates_404(cache: SchemaCache) -> None:
+    client = FakeClient(
+        errors={
+            ("GET", "/projects/claudecode/wiki/index.json"): RedmineAPIError(
+                status_code=404,
+                body={"errors": ["Not found"]},
+            ),
+        }
+    )
+    result = await wiki.list_wiki_pages(client, cache, "claudecode")
+    assert result["error"] == "redmine_api_404"
+
+
+async def test_list_wiki_pages_url_encodes_project(cache: SchemaCache) -> None:
+    client = FakeClient({("GET", "/projects/my-project/wiki/index.json"): {"wiki_pages": []}})
+    await wiki.list_wiki_pages(client, cache, "my-project")
+    assert client.calls[-1][1] == "/projects/my-project/wiki/index.json"

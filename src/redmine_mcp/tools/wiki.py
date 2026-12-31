@@ -1,6 +1,7 @@
 """Wiki page CRUD tools (Redmine ticket #2378).
 
-Tools (4):
+Tools (5):
+  - list_wiki_pages — GET    /projects/{p}/wiki/index.json (page metadata)
   - get_page    — GET    /projects/{p}/wiki/{title}.json (optional historical version)
   - create_page — PUT    /projects/{p}/wiki/{title}.json after a 404-pre-flight GET
   - update_page — PUT    /projects/{p}/wiki/{title}.json (optional version for opt. lock)
@@ -39,6 +40,67 @@ def _path(project: int | str, title: str, *, version: int | None = None) -> str:
     if version is not None:
         segments.append(int(version))
     return build("/projects", *segments)
+
+
+def _index_path(project: int | str) -> str:
+    """Compose ``/projects/{p}/wiki/index.json``."""
+    segments: list[object] = [project_ref(project, field="project"), "wiki", "index"]
+    return build("/projects", *segments)
+
+
+def _page_summary(page: dict[str, Any]) -> dict[str, Any]:
+    """Normalize one index row to the metadata agents actually need.
+
+    The wiki index is the leanest wiki endpoint Redmine offers: ``author``
+    is usually a plain name string (unlike the page GET, which nests it),
+    and ``parent`` may be a title string, a ``{"title": ...}`` object, or
+    absent entirely depending on the Redmine version. Missing fields
+    normalize to ``None`` rather than being dropped.
+    """
+    author = page.get("author")
+    if isinstance(author, dict):
+        author = author.get("name")
+    parent = page.get("parent")
+    if isinstance(parent, dict):
+        parent = parent.get("title")
+    return {
+        "title": page.get("title"),
+        "version": page.get("version"),
+        "parent_title": parent,
+        "author": author,
+        "updated_on": page.get("updated_on"),
+        "created_on": page.get("created_on"),
+    }
+
+
+async def list_wiki_pages(
+    client: RedmineClient,
+    cache: SchemaCache,  # noqa: ARG001 — kept for signature parity
+    project: int | str,
+) -> dict[str, Any]:
+    """List a project's wiki pages with normalized metadata.
+
+    Returns ``{"project": ..., "pages": [...], "count": N, "source":
+    "api"}`` where each page carries title, version, parent_title, author
+    and timestamps. An empty wiki yields ``pages: []`` (not an error);
+    API failures (403/404/...) surface as the structured
+    ``redmine_api_<code>`` payload.
+    """
+    try:
+        payload = await client.get(_index_path(project))
+    except RedmineAPIError as e:
+        return e.as_structured()
+
+    pages = payload.get("wiki_pages") if isinstance(payload, dict) else None
+    if not isinstance(pages, list):
+        pages = []
+    summaries = [_page_summary(p) for p in pages if isinstance(p, dict)]
+    return {
+        "project": project,
+        "pages": summaries,
+        "count": len(summaries),
+        "source": "api",
+    }
 
 
 async def get_page(

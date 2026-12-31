@@ -1,7 +1,7 @@
 # Tool Catalog
 
-92 tools organized by domain. `redmine_request` is only advertised when
-`REDMINE_MCP_ENABLE_PASSTHROUGH` is on, so a default deployment lists 91.
+93 tools organized by domain. `redmine_request` is only advertised when
+`REDMINE_MCP_ENABLE_PASSTHROUGH` is on, so a default deployment lists 92.
 `tests/test_docs_catalog.py` fails if this list drifts from the registered tools.
 
 ## Discovery & Introspection (5)
@@ -100,10 +100,11 @@ Every write validates against the schema cache — status transitions, custom fi
 | `redmine_delete_version` | Delete a version by id. Returns 422 if issues still reference it. |
 | `redmine_assign_issue_to_version` | Assign (or clear) an issue's target version. Pass `version_id=0` to clear. |
 
-## Wiki (4)
+## Wiki (5)
 
 | Tool | Description |
 |------|-------------|
+| `redmine_list_wiki_pages` | List a project's wiki pages with title, version, parent title, author, and timestamps. |
 | `redmine_get_wiki_page` | Fetch a wiki page (optionally a historical version). |
 | `redmine_create_wiki_page` | Create a new wiki page. Pre-flight GET refuses to overwrite an existing page. |
 | `redmine_update_wiki_page` | Update an existing wiki page. Optional `version` parameter for optimistic concurrency. |
