@@ -41,6 +41,7 @@ TOOL_CATEGORIES: dict[str, str] = {
     "redmine_upload_attachment": "attachments",
     "redmine_view_attachment": "attachments",
     # wiki
+    "redmine_list_wiki_pages": "wiki",
     "redmine_create_wiki_page": "wiki",
     "redmine_get_wiki_page": "wiki",
     "redmine_update_wiki_page": "wiki",

@@ -13,7 +13,7 @@ Most MCP servers for Redmine are thin wrappers around the REST API: an LLM call 
 
 ## What you get
 
-**92 tools, 746 tests, ruff clean.** See [docs/tool-catalog.md](docs/tool-catalog.md) for the full list. The generic passthrough `redmine_request` is only advertised when `REDMINE_MCP_ENABLE_PASSTHROUGH` is on, so a default deployment lists 91.
+**93 tools, 811 tests, ruff clean.** See [docs/tool-catalog.md](docs/tool-catalog.md) for the full list. The generic passthrough `redmine_request` is only advertised when `REDMINE_MCP_ENABLE_PASSTHROUGH` is on, so a default deployment lists 92.
 
 ### Discovery & introspection (4)
 - `redmine_describe_tracker(tracker)` — required fields, allowed status transitions per role, custom field schemas. Cache-backed.
@@ -94,7 +94,8 @@ resolved via `/custom_fields.json` and cached.
 - `redmine_remove_watcher(issue_id, user_id)` — 404 surfaces verbatim so callers can distinguish "not a watcher" from "issue not found".
 - `redmine_list_watchers(issue_id)`
 
-### Wiki page CRUD (4) — v0.2
+### Wiki page CRUD (5) — v0.2
+- `redmine_list_wiki_pages(project)` — list a project's wiki pages with title, version, parent title, author, and timestamps.
 - `redmine_get_wiki_page(project, title, version=0)` — optional historical version.
 - `redmine_create_wiki_page(project, title, text, parent_title="", comments="")` — pre-flight GET refuses to overwrite.
 - `redmine_update_wiki_page(project, title, text, version=0, ...)` — optional `version` for optimistic concurrency (mismatch → `redmine_api_409`).
@@ -240,7 +241,7 @@ Same pattern applies to custom fields (rejects unknown fields and regex/format v
 
 There are several others — most notably [jztan/redmine-mcp-server](https://github.com/jztan/redmine-mcp-server) (55 tools, comprehensive, no validation), [@onozaty/redmine-mcp-server](https://www.npmjs.com/package/@onozaty/redmine-mcp-server) (TypeScript, Zod schemas), [runekaagaard/mcp-redmine](https://github.com/runekaagaard/mcp-redmine) (generic OpenAPI passthrough). All are good projects.
 
-`redmine-mcp-workflows` differs by **validating before sending** — 92 tools with a schema-aware validation layer that prefers helpful errors over raw API passthrough.
+`redmine-mcp-workflows` differs by **validating before sending** — 93 tools with a schema-aware validation layer that prefers helpful errors over raw API passthrough.
 
 ## License
 

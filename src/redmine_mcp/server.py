@@ -1801,6 +1801,27 @@ async def redmine_list_watchers(issue_id: int) -> str:
 
 
 @mcp.tool()
+async def redmine_list_wiki_pages(project: str) -> str:
+    """List a project's wiki pages with their metadata.
+
+    Args:
+        project: numeric id or identifier slug (e.g. ``"claudecode"``).
+
+    Returns each page's title, version, parent title, author and
+    timestamps (``updated_on``/``created_on``). An empty wiki returns an
+    empty ``pages`` list. Read-only.
+    """
+    proj: int | str = project
+    with contextlib.suppress(TypeError, ValueError):
+        proj = int(project)
+
+    async def factory(client, cache):
+        return await wiki.list_wiki_pages(client, cache, proj)
+
+    return await _wrap(factory)
+
+
+@mcp.tool()
 async def redmine_get_wiki_page(
     project: str,
     title: str,
