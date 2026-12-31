@@ -27,7 +27,7 @@ Every write validates against the schema cache — status transitions, custom fi
 | Tool | Description |
 |------|-------------|
 | `redmine_create_issue` | Create an issue with cache-aware id resolution. Supports `difficulty` and `held`/`held_until` convenience params. `held` takes a **reason string**, not a boolean. |
-| `redmine_get_issue` | Fetch a single issue (with optional includes: attachments, journals, relations, watchers). |
+| `redmine_get_issue` | Fetch a single issue (with optional includes: attachments, journals, relations, watchers). Includes a `section_status` summary per optional section: `present`, `empty`, `not_returned` (requested but omitted by Redmine), or `not_requested`. |
 | `redmine_update_issue` | Update an issue, with reactive workflow validation on status changes. Supports `difficulty`, `held`/`held_until`, `clear_held`. `held` takes a **reason string**; use `clear_held=True` to un-hold — in the same call as a close if you like (the held gate judges the value the update leaves behind). `clear_due_date` / `clear_start_date` remove a date. |
 | `redmine_close_issue` | Move an issue to its first `is_closed` status. Checks the held gate before closing; `clear_held=True` releases the hold in the same update. |
 | `redmine_copy_issue` | Duplicate an issue, with optional field overrides and copies of subtasks, watchers and relations. |
